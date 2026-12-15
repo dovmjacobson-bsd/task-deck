@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Index — One Card at a Time</title>
+
+  <!-- PWA & Home Screen Meta Tags -->
+  <meta name="theme-color" content="#E8E3DA" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Index" />
+
+  <!-- Inline SVG Favicon resembling a stack of index cards -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23E8E3DA'/%3E%3Cg transform='rotate(-4 32 32)'%3E%3Crect x='11' y='18' width='42' height='28' rx='3' fill='%23F3EFE6' stroke='%23D6CFC2' stroke-width='1.5'/%3E%3C/g%3E%3Cg transform='rotate(2 32 32)'%3E%3Crect x='11' y='17' width='42' height='28' rx='3' fill='%23FAF7F0' stroke='%23D6CFC2' stroke-width='1.5'/%3E%3C/g%3E%3Crect x='11' y='16' width='42' height='28' rx='3' fill='%23FFFDF7' stroke='%23D6CFC2' stroke-width='1.5'/%3E%3Cline x1='11' y1='23' x2='53' y2='23' stroke='%23E38B82' stroke-width='1.5'/%3E%3Cline x1='11' y1='29' x2='53' y2='29' stroke='%2393C5FD' stroke-width='1' stroke-opacity='0.6'/%3E%3Cline x1='11' y1='35' x2='53' y2='35' stroke='%2393C5FD' stroke-width='1' stroke-opacity='0.6'/%3E%3C/svg%3E" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --desk-bg: #E8E3DA;
+      --paper-bg: #FFFDF7;
+      --paper-border: #DFD8CC;
+      --margin-red: rgba(226, 114, 102, 0.52);
+      --ruled-blue: rgba(130, 179, 232, 0.30);
+      --ink-primary: #2B2825;
+      --ink-muted: #7A736A;
+      --stamp-green: #2E5E4E;
+    }
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background-color: var(--desk-bg);
+      color: var(--ink-primary);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Subtle warm desk-mat vignette */
+    .desk-surface {
+      background-color: var(--desk-bg);
+      background-image:
+        radial-gradient(circle at 50% 35%, rgba(255, 253, 247, 0.35) 0%, rgba(232, 227, 218, 0) 65%),
+        radial-gradient(circle at 50% 100%, rgba(168, 158, 142, 0.18) 0%, rgba(232, 227, 218, 0) 60%);
+    }
+
+    /* Physical Index Card Styling */
+    .index-card {
+      position: absolute;
+      inset: 0;
+      background-color: var(--paper-bg);
+      border-radius: 4px;
+      border: 1px solid rgba(196, 188, 174, 0.65);
+      box-shadow:
+        0 1px 2px rgba(43, 40, 37, 0.06),
+        0 8px 20px -4px rgba(43, 40, 37, 0.11),
+        0 18px 34px -10px rgba(43, 40, 37, 0.08);
+      /* Classic index card ruled lines + top coral margin line */
+      background-image:
+        linear-gradient(to bottom, transparent 43px, var(--margin-red) 43px, var(--margin-red) 44.5px, transparent 44.5px),
+        repeating-linear-gradient(
+          to bottom,
+          transparent 0px,
+          transparent 31px,
+          var(--ruled-blue) 31px,
+          var(--ruled-blue) 32px
+        );
+      background-position: 0 0, 0 44px;
+      background-size: 100% 100%, 100% 32px;
+      background-repeat: no-repeat, repeat-y;
+      overflow: hidden;
+      will-change: transform, opacity;
+      touch-action: none;
+    }
+
+    /* Subtle paper grain overlay */
+    .index-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.035;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    /* Rubber-stamp DONE badge */
+    .done-stamp {
+      position: absolute;
+      top: 16px;
+      right: 18px;
+      padding: 4px 12px;
+      border: 2.5px solid var(--stamp-green);
+      border-radius: 4px;
+      color: var(--stamp-green);
+      font-weight: 700;
+      font-size: 0.8rem;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      transform: rotate(7deg) scale(0.92);
+      opacity: 0;
+      pointer-events: none;
+      background-color: rgba(255, 253, 247, 0.82);
+      box-shadow: inset 0 0 0 1px rgba(46, 94, 78, 0.25);
+      transition: transform 0.12s ease-out;
+    }
+
+    /* Spring animation for snapping back */
+    .card-spring {
+      transition: transform 0.36s cubic-bezier(0.22, 1.28, 0.36, 1), opacity 0.28s ease;
+    }
+
+    /* Fly-off animation */
+    .card-fly {
+      transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.26s ease-out;
+    }
+
+    /* Empty state dashed card */
+    .empty-card-outline {
+      border: 2px dashed rgba(138, 130, 118, 0.42);
+      border-radius: 6px;
+      background-color: rgba(255, 253, 247, 0.32);
+    }
+
+    /* Drawer transitions */
+    .drawer-backdrop {
+      transition: opacity 0.24s ease;
+    }
+    .drawer-sheet {
+      transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+      padding-bottom: env(safe-area-inset-bottom, 16px);
+    }
+
+    /* Burger drag handle */
+    .drag-handle {
+      touch-action: none;
+      cursor: grab;
+    }
+    .drag-handle:active {
+      cursor: grabbing;
+    }
+
+    /* Dragged row visual state */
+    .row-dragging {
+      opacity: 0.35;
+      background-color: #EFECE5;
+    }
+
+    .drag-ghost {
+      position: fixed;
+      z-index: 100;
+      pointer-events: none;
+      background: #FFFDF7;
+      border: 1px solid #D5CEC2;
+      border-radius: 6px;
+      box-shadow: 0 14px 28px -6px rgba(43, 40, 37, 0.22), 0 4px 10px -2px rgba(43, 40, 37, 0.1);
+      transform: scale(1.02);
+    }
+
+    /* Custom subtle scrollbar inside drawer */
+    .drawer-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .drawer-scroll::-webkit-scrollbar-thumb {
+      background: rgba(122, 115, 106, 0.25);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="desk-surface flex flex-col justify-between h-[100dvh] w-full overflow-hidden">
+
+  <!-- Top Minimal Header -->
+  <header class="w-full pt-[max(env(safe-area-inset-top),20px)] px-6 pb-2 flex items-center justify-between z-10">
+    <div class="flex items-center gap-2">
+      <span class="text-sm font-semibold tracking-tight text-[#4A453F]">Index</span>
+    </div>
+    <button
+      id="openListHeaderBtn"
+      type="button"
+      class="text-xs font-medium text-[#6E675E] hover:text-[#2B2825] bg-[#DFD9CE]/70 hover:bg-[#D5CEC2] px-3 py-1.5 rounded-full transition-colors"
+      aria-label="Open card list"
+    >
+      <span id="cardCountLabel">0 cards left</span>
+    </button>
+  </header>
+
+  <!-- Main Focal Area: The Index Card Stack -->
+  <main class="flex-1 flex flex-col items-center justify-center px-5 w-full relative">
+    <!-- Stack Container (Classic 5x3 Index Card Aspect Ratio, responsive) -->
+    <div
+      id="deckContainer"
+      class="relative w-full max-w-[380px] aspect-[5/3.35] sm:aspect-[5/3.15]"
+      aria-label="Index card stack. Swipe left or right to complete, or tap to view all cards."
+    >
+      <!-- Cards are dynamically rendered here -->
+    </div>
+
+    <!-- Subtle hint text below the deck -->
+    <p id="deckHint" class="mt-7 text-xs text-[#867E74] tracking-wide text-center transition-opacity duration-300">
+      Swipe card to archive &middot; Tap deck for list
+    </p>
+  </main>
+
+  <!-- Bottom Action Bar -->
+  <footer class="w-full pb-[max(env(safe-area-inset-bottom),24px)] pt-3 px-6 flex items-center justify-center relative z-10">
+    <button
+      id="quickAddBtn"
+      type="button"
+      class="w-14 h-14 rounded-full bg-[#2B2825] text-[#FFFDF7] shadow-lg shadow-[#2B2825]/20 hover:bg-[#3F3B36] active:scale-95 transition-all flex items-center justify-center"
+      aria-label="Add a new index card"
+    >
+      <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m-7-7h14" />
+      </svg>
+    </button>
+  </footer>
+
+  <!-- Floating Undo Toast -->
+  <div
+    id="undoToast"
+    class="fixed left-1/2 -translate-x-1/2 bottom-[max(env(safe-area-inset-bottom),92px)] z-40 pointer-events-none opacity-0 translate-y-3 transition-all duration-200"
+  >
+    <div class="bg-[#2B2825] text-[#FFFDF7] text-sm px-4 py-2.5 rounded-full shadow-xl flex items-center gap-3 pointer-events-auto">
+      <span id="toastMessage">Card archived</span>
+      <button
+        id="undoBtn"
+        type="button"
+        class="text-[#E8C59E] font-semibold hover:underline focus:outline-none"
+      >
+        Undo
+      </button>
+    </div>
+  </div>
+
+  <!-- Quick Add Card Modal -->
+  <div id="quickAddModal" class="fixed inset-0 z-50 hidden items-center justify-center p-5">
+    <div id="quickAddBackdrop" class="absolute inset-0 bg-[#2B2825]/40 backdrop-blur-[2px]"></div>
+    <div class="relative w-full max-w-[380px] z-10">
+      <form id="quickAddForm" class="index-card !relative w-full aspect-[5/3.35] p-6 pt-12 flex flex-col justify-between">
+        <div class="flex items-center justify-between absolute top-2.5 left-5 right-4">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-[#8C847A]">New Index Card</span>
+          <button
+            type="button"
+            id="closeQuickAddBtn"
+            class="p-1 text-[#8C847A] hover:text-[#2B2825] rounded"
+            aria-label="Close"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <textarea
+          id="quickAddInput"
+          rows="3"
+          maxlength="140"
+          placeholder="What's one thing to focus on?"
+          class="w-full bg-transparent resize-none border-none focus:outline-none text-lg sm:text-xl font-medium text-[#2B2825] placeholder-[#A8A095] leading-8 text-center my-auto select-text"
+        ></textarea>
+
+        <div class="flex items-center justify-between pt-2">
+          <button
+            type="button"
+            id="quickAddPositionToggle"
+            class="text-xs font-medium text-[#7A736A] hover:text-[#2B2825] bg-[#EFECE5] px-2.5 py-1.5 rounded-md transition-colors"
+          >
+            Add to: <span class="font-semibold text-[#2B2825]">Bottom</span>
+          </button>
+          <button
+            type="submit"
+            class="bg-[#2B2825] text-[#FFFDF7] text-xs font-semibold px-4 py-2 rounded-md hover:bg-[#3F3B36] active:scale-95 transition-all"
+          >
+            Add Card
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Slide-Up List View Drawer -->
+  <div id="listDrawer" class="fixed inset-0 z-50 hidden">
+    <!-- Backdrop -->
+    <div id="drawerBackdrop" class="drawer-backdrop absolute inset-0 bg-[#2B2825]/40 backdrop-blur-[2px] opacity-0"></div>
+
+    <!-- Sheet -->
+    <div
+      id="drawerSheet"
+      class="drawer-sheet absolute bottom-0 left-0 right-0 max-w-lg mx-auto bg-[#F7F4EE] rounded-t-2xl shadow-2xl flex flex-col max-h-[84dvh] translate-y-full"
+    >
+      <!-- Drag Pill & Header -->
+      <div class="pt-3 pb-2 px-5 border-b border-[#E3DDD2]">
+        <div class="w-10 h-1 bg-[#D1C9BC] rounded-full mx-auto mb-3"></div>
+        <div class="flex items-center justify-between">
+          <!-- Tabs -->
+          <div class="flex items-center gap-1 bg-[#EAE4DA] p-1 rounded-lg">
+            <button
+              id="tabDeckBtn"
+              type="button"
+              class="px-3.5 py-1.5 text-xs font-semibold rounded-md bg-[#FFFDF7] text-[#2B2825] shadow-sm transition-all"
+            >
+              Deck (<span id="tabDeckCount">0</span>)
+            </button>
+            <button
+              id="tabArchiveBtn"
+              type="button"
+              class="px-3.5 py-1.5 text-xs font-medium rounded-md text-[#7A736A] hover:text-[#2B2825] transition-all"
+            >
+              Archived (<span id="tabArchiveCount">0</span>)
+            </button>
+          </div>
+
+          <button
+            id="closeDrawerBtn"
+            type="button"
+            class="p-2 -mr-1 text-[#7A736A] hover:text-[#2B2825] rounded-full hover:bg-[#EAE4DA] transition-colors"
+            aria-label="Close list view"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Add Card Bar (Visible in Deck Tab) -->
+      <form id="drawerAddForm" class="px-5 py-3 border-b border-[#E3DDD2] bg-[#F2EEE6]/60 flex items-center gap-2">
+        <input
+          id="drawerAddInput"
+          type="text"
+          maxlength="140"
+          placeholder="Add a new card..."
+          class="flex-1 bg-[#FFFDF7] border border-[#DDD6C9] rounded-lg px-3 py-2 text-sm text-[#2B2825] placeholder-[#9B9388] focus:outline-none focus:border-[#2B2825] select-text"
+        />
+        <button
+          id="drawerPosToggle"
+          type="button"
+          title="Toggle add to bottom or top of deck"
+          class="text-[11px] font-semibold text-[#6E675E] bg-[#E8E2D7] hover:bg-[#DDD6C9] px-2.5 py-2 rounded-lg whitespace-nowrap transition-colors"
+        >
+          Bottom
+        </button>
+        <button
+          type="submit"
+          class="bg-[#2B2825] text-[#FFFDF7] text-xs font-semibold px-3.5 py-2 rounded-lg hover:bg-[#3F3B36] active:scale-95 transition-all"
+        >
+          Add
+        </button>
+      </form>
+
+      <!-- Scrollable List Container -->
+      <div id="drawerScrollArea" class="drawer-scroll flex-1 overflow-y-auto px-5 py-3 space-y-2 min-h-[220px]">
+        <!-- Active Deck List or Archive List rendered here -->
+      </div>
+
+      <!-- Archive Footer (Visible only in Archived Tab when items exist) -->
+      <div id="archiveFooter" class="hidden px-5 py-3 border-t border-[#E3DDD2] flex items-center justify-between bg-[#F2EEE6]/60">
+        <span class="text-xs text-[#7A736A]">Completed cards</span>
+        <button
+          id="clearArchiveBtn"
+          type="button"
+          class="text-xs font-semibold text-[#A34840] hover:text-[#7D322C] px-3 py-1.5 rounded-md hover:bg-[#A34840]/10 transition-colors"
+        >
+          Clear archive
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ==========================================
+      // 1. STATE & LOCAL PERSISTENCE
+      // ==========================================
+      const STORAGE_KEY = 'index_card_stack_v1';
+
+      const STARTER_CARDS = [
+        { id: 'starter-1', title: 'Swipe this card left or right to complete it' },
+        { id: 'starter-2', title: 'Tap the deck to open the list and reorder cards' },
+        { id: 'starter-3', title: 'Tap + below to add your first real task' }
+      ];
+
+      let state = {
+        deck: [],
+        archived: []
+      };
+
+      let activeTab = 'deck'; // 'deck' | 'archived'
+      let addToTop = false;   // default adds to bottom of deck
+      let lastArchived = null; // { card, index } for Undo
+      let toastTimer = null;
+      let clearConfirmPending = false;
+      let clearConfirmTimer = null;
+
+      function generateId() {
+        return 'card-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            state = {
+              deck: STARTER_CARDS.map(c => ({ ...c })),
+              archived: []
+            };
+            saveState();
+            return;
+          }
+          const parsed = JSON.parse(raw);
+          state.deck = Array.isArray(parsed.deck) ? parsed.deck : [];
+          state.archived = Array.isArray(parsed.archived) ? parsed.archived : [];
+        } catch (err) {
+          console.error('Failed to load state from localStorage:', err);
+          state = { deck: STARTER_CARDS.map(c => ({ ...c })), archived: [] };
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          console.error('Failed to save state to localStorage:', err);
+        }
+      }
+
+      // ==========================================
+      // 2. DOM REFERENCES
+      // ==========================================
+      const deckContainer = document.getElementById('deckContainer');
+      const deckHint = document.getElementById('deckHint');
+      const cardCountLabel = document.getElementById('cardCountLabel');
+      const openListHeaderBtn = document.getElementById('openListHeaderBtn');
+      const quickAddBtn = document.getElementById('quickAddBtn');
+
+      // Toast
+      const undoToast = document.getElementById('undoToast');
+      const toastMessage = document.getElementById('toastMessage');
+      const undoBtn = document.getElementById('undoBtn');
+
+      // Quick Add Modal
+      const quickAddModal = document.getElementById('quickAddModal');
+      const quickAddBackdrop = document.getElementById('quickAddBackdrop');
+      const quickAddForm = document.getElementById('quickAddForm');
+      const quickAddInput = document.getElementById('quickAddInput');
+      const closeQuickAddBtn = document.getElementById('closeQuickAddBtn');
+      const quickAddPositionToggle = document.getElementById('quickAddPositionToggle');
+
+      // List Drawer
+      const listDrawer = document.getElementById('listDrawer');
+      const drawerBackdrop = document.getElementById('drawerBackdrop');
+      const drawerSheet = document.getElementById('drawerSheet');
+      const closeDrawerBtn = document.getElementById('closeDrawerBtn');
+      const tabDeckBtn = document.getElementById('tabDeckBtn');
+      const tabArchiveBtn = document.getElementById('tabArchiveBtn');
+      const tabDeckCount = document.getElementById('tabDeckCount');
+      const tabArchiveCount = document.getElementById('tabArchiveCount');
+      const drawerAddForm = document.getElementById('drawerAddForm');
+      const drawerAddInput = document.getElementById('drawerAddInput');
+      const drawerPosToggle = document.getElementById('drawerPosToggle');
+      const drawerScrollArea = document.getElementById('drawerScrollArea');
+      const archiveFooter = document.getElementById('archiveFooter');
+      const clearArchiveBtn = document.getElementById('clearArchiveBtn');
+
+      // ==========================================
+      // 3. DECK STACK RENDERING & SWIPE PHYSICS
+      // ==========================================
+      // Organic stack offsets for top card + 3 peeking cards underneath
+      const STACK_SLOTS = [
+        { y: 0,  scale: 1.00, rot: 0,    opacity: 1 },
+        { y: 8,  scale: 0.96, rot: -1.4, opacity: 1 },
+        { y: 15, scale: 0.92, rot: 1.1,  opacity: 0.96 },
+        { y: 21, scale: 0.88, rot: -0.7, opacity: 0.88 }
+      ];
+
+      function updateCounters() {
+        const count = state.deck.length;
+        cardCountLabel.textContent = count === 1 ? '1 card left' : `${count} cards left`;
+        tabDeckCount.textContent = count;
+        tabArchiveCount.textContent = state.archived.length;
+        deckHint.style.opacity = count > 0 ? '1' : '0';
+      }
+
+      function renderDeck() {
+        updateCounters();
+        deckContainer.innerHTML = '';
+
+        if (state.deck.length === 0) {
+          const emptyEl = document.createElement('div');
+          emptyEl.className = 'empty-card-outline w-full h-full flex flex-col items-center justify-center p-6 text-center';
+          emptyEl.innerHTML = `
+            <p class="text-lg font-semibold text-[#5E5850]">All caught up</p>
+            <p class="text-xs text-[#8A8276] mt-1 mb-4">Your desk is clear.</p>
+            <button type="button" id="emptyAddBtn" class="bg-[#2B2825] text-[#FFFDF7] text-xs font-semibold px-4 py-2 rounded-full shadow-sm hover:bg-[#3F3B36] active:scale-95 transition-all">
+              + Add a card
+            </button>
+          `;
+          deckContainer.appendChild(emptyEl);
+          emptyEl.querySelector('#emptyAddBtn').addEventListener('click', openQuickAdd);
+          return;
+        }
+
+        // Render up to 4 cards (back-to-front so top card is last in DOM and highest z-index)
+        const visibleCount = Math.min(state.deck.length, 4);
+        let topCardEl = null;
+        let secondCardEl = null;
+
+        for (let i = visibleCount - 1; i >= 0; i--) {
+          const cardData = state.deck[i];
+          const slot = STACK_SLOTS[i];
+
+          const cardEl = document.createElement('div');
+          cardEl.className = 'index-card flex items-center justify-center px-7 pt-11 pb-6';
+          cardEl.style.zIndex = String(10 - i);
+          cardEl.style.transform = `translate3d(0, ${slot.y}px, 0) scale(${slot.scale}) rotate(${slot.rot}deg)`;
+          cardEl.style.opacity = String(slot.opacity);
+
+          // Card title
+          const titleEl = document.createElement('p');
+          titleEl.className = 'text-[1.15rem] sm:text-[1.28rem] font-medium text-[#2B2825] text-center leading-8 break-words max-w-full';
+          titleEl.textContent = cardData.title;
+          cardEl.appendChild(titleEl);
+
+          // DONE rubber stamp on top card
+          if (i === 0) {
+            const stamp = document.createElement('div');
+            stamp.className = 'done-stamp';
+            stamp.textContent = 'DONE';
+            cardEl.appendChild(stamp);
+            topCardEl = cardEl;
+          } else if (i === 1) {
+            secondCardEl = cardEl;
+          }
+
+          deckContainer.appendChild(cardEl);
+        }
+
+        if (topCardEl) {
+          attachSwipeHandlers(topCardEl, secondCardEl);
+        }
+      }
+
+      function attachSwipeHandlers(cardEl, nextCardEl) {
+        const stampEl = cardEl.querySelector('.done-stamp');
+        const SWIPE_THRESHOLD = 95;
+        const TAP_MAX_DIST = 8;
+
+        let pointerId = null;
+        let startX = 0;
+        let startY = 0;
+        let currentX = 0;
+        let currentY = 0;
+        let startTime = 0;
+        let isDragging = false;
+
+        cardEl.addEventListener('pointerdown', (e) => {
+          if (pointerId !== null) return;
+          pointerId = e.pointerId;
+          cardEl.setPointerCapture(pointerId);
+
+          startX = e.clientX;
+          startY = e.clientY;
+          currentX = 0;
+          currentY = 0;
+          startTime = performance.now();
+          isDragging = true;
+
+          cardEl.classList.remove('card-spring', 'card-fly');
+          if (nextCardEl) nextCardEl.classList.remove('card-spring');
+        });
+
+        cardEl.addEventListener('pointermove', (e) => {
+          if (!isDragging || e.pointerId !== pointerId) return;
+
+          currentX = e.clientX - startX;
+          currentY = (e.clientY - startY) * 0.22; // damp vertical drift so it feels anchored
+
+          const rotation = currentX * 0.048;
+          cardEl.style.transform = `translate3d(${currentX}px, ${currentY}px, 0) rotate(${rotation}deg)`;
+
+          // Progress 0..1 toward swipe threshold
+          const progress = Math.min(Math.abs(currentX) / SWIPE_THRESHOLD, 1);
+
+          // Fade in tactile DONE stamp
+          if (stampEl) {
+            const stampOpacity = Math.max(0, (progress - 0.25) / 0.75);
+            stampEl.style.opacity = String(stampOpacity);
+            stampEl.style.transform = `rotate(${currentX >= 0 ? -7 : 7}deg) scale(${0.9 + stampOpacity * 0.12})`;
+          }
+
+          // Smoothly bring the next card underneath up into focus
+          if (nextCardEl) {
+            const s0 = STACK_SLOTS[0];
+            const s1 = STACK_SLOTS[1];
+            const y = s1.y + (s0.y - s1.y) * progress;
+            const scale = s1.scale + (s0.scale - s1.scale) * progress;
+            const rot = s1.rot + (s0.rot - s1.rot) * progress;
+            nextCardEl.style.transform = `translate3d(0, ${y}px, 0) scale(${scale}) rotate(${rot}deg)`;
+          }
+        });
+
+        function finishInteraction(e) {
+          if (!isDragging || e.pointerId !== pointerId) return;
+          isDragging = false;
+          try { cardEl.releasePointerCapture(pointerId); } catch (_) {}
+          pointerId = null;
+
+          const dist = Math.hypot(currentX, e.clientY - startY);
+          const elapsed = Math.max(performance.now() - startTime, 1);
+          const velocityX = Math.abs(currentX) / elapsed; // px per ms
+
+          // Tap detection -> open list view
+          if (dist < TAP_MAX_DIST && elapsed < 350) {
+            cardEl.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
+            openDrawer();
+            return;
+          }
+
+          // Swipe threshold or fast horizontal flick
+          const shouldArchive =
+            Math.abs(currentX) >= SWIPE_THRESHOLD ||
+            (velocityX > 0.55 && Math.abs(currentX) > 35);
+
+          if (shouldArchive) {
+            const direction = currentX >= 0 ? 1 : -1;
+            const flyX = direction * (window.innerWidth + 140);
+            const flyRot = direction * 22;
+
+            cardEl.classList.add('card-fly');
+            cardEl.style.transform = `translate3d(${flyX}px, ${currentY + 20}px, 0) rotate(${flyRot}deg)`;
+            cardEl.style.opacity = '0';
+
+            if (nextCardEl) {
+              nextCardEl.classList.add('card-spring');
+              nextCardEl.style.transform = 'translate3d(0, 0, 0) scale(1) rotate(0deg)';
+            }
+
+            // Subtle haptic feedback
+            if (navigator.vibrate) {
+              try { navigator.vibrate(15); } catch (_) {}
+            }
+
+            setTimeout(() => {
+              archiveTopCard();
+            }, 220);
+          } else {
+            // Spring back to center
+            cardEl.classList.add('card-spring');
+            cardEl.style.transform = 'translate3d(0, 0, 0) rotate(0deg)';
+            if (stampEl) {
+              stampEl.style.opacity = '0';
+            }
+            if (nextCardEl) {
+              const s1 = STACK_SLOTS[1];
+              nextCardEl.classList.add('card-spring');
+              nextCardEl.style.transform = `translate3d(0, ${s1.y}px, 0) scale(${s1.scale}) rotate(${s1.rot}deg)`;
+            }
+          }
+        }
+
+        cardEl.addEventListener('pointerup', finishInteraction);
+        cardEl.addEventListener('pointercancel', finishInteraction);
+      }
+
+      function archiveTopCard() {
+        if (state.deck.length === 0) return;
+        const [completed] = state.deck.splice(0, 1);
+        completed.completedAt = Date.now();
+        state.archived.unshift(completed);
+        lastArchived = { card: completed, index: 0 };
+
+        saveState();
+        renderDeck();
+        showToast('Card archived', true);
+      }
+
+      // ==========================================
+      // 4. TOAST & UNDO
+      // ==========================================
+      function showToast(msg, allowUndo = false) {
+        clearTimeout(toastTimer);
+        toastMessage.textContent = msg;
+        undoBtn.style.display = allowUndo ? 'inline' : 'none';
+
+        undoToast.classList.remove('opacity-0', 'translate-y-3');
+        undoToast.classList.add('opacity-100', 'translate-y-0');
+
+        toastTimer = setTimeout(() => {
+          hideToast();
+        }, 4000);
+      }
+
+      function hideToast() {
+        undoToast.classList.add('opacity-0', 'translate-y-3');
+        undoToast.classList.remove('opacity-100', 'translate-y-0');
+      }
+
+      undoBtn.addEventListener('click', () => {
+        if (!lastArchived) return;
+        const idx = state.archived.findIndex(c => c.id === lastArchived.card.id);
+        if (idx !== -1) {
+          const [restored] = state.archived.splice(idx, 1);
+          delete restored.completedAt;
+          state.deck.splice(lastArchived.index, 0, restored);
+          lastArchived = null;
+          saveState();
+          renderDeck();
+          if (!listDrawer.classList.contains('hidden')) renderDrawerList();
+        }
+        hideToast();
+      });
+
+      // ==========================================
+      // 5. QUICK ADD MODAL
+      // ==========================================
+      function syncPositionToggles() {
+        const label = addToTop ? 'Top' : 'Bottom';
+        quickAddPositionToggle.innerHTML = `Add to: <span class="font-semibold text-[#2B2825]">${label}</span>`;
+        drawerPosToggle.textContent = label;
+      }
+
+      function openQuickAdd() {
+        syncPositionToggles();
+        quickAddInput.value = '';
+        quickAddModal.classList.remove('hidden');
+        quickAddModal.classList.add('flex');
+        setTimeout(() => quickAddInput.focus(), 40);
+      }
+
+      function closeQuickAdd() {
+        quickAddModal.classList.add('hidden');
+        quickAddModal.classList.remove('flex');
+        quickAddInput.blur();
+      }
+
+      function addCard(title) {
+        const clean = title.trim();
+        if (!clean) return;
+        const newCard = { id: generateId(), title: clean };
+        if (addToTop) {
+          state.deck.unshift(newCard);
+        } else {
+          state.deck.push(newCard);
+        }
+        saveState();
+        renderDeck();
+        if (!listDrawer.classList.contains('hidden')) {
+          renderDrawerList();
+        }
+      }
+
+      quickAddBtn.addEventListener('click', openQuickAdd);
+      closeQuickAddBtn.addEventListener('click', closeQuickAdd);
+      quickAddBackdrop.addEventListener('click', closeQuickAdd);
+
+      quickAddPositionToggle.addEventListener('click', () => {
+        addToTop = !addToTop;
+        syncPositionToggles();
+      });
+
+      quickAddInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          quickAddForm.requestSubmit();
+        }
+      });
+
+      quickAddForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (quickAddInput.value.trim()) {
+          addCard(quickAddInput.value);
+          closeQuickAdd();
+        }
+      });
+
+      // ==========================================
+      // 6. LIST VIEW DRAWER (EDIT, REORDER, ARCHIVE)
+      // ==========================================
+      function openDrawer() {
+        syncPositionToggles();
+        renderDrawerList();
+        listDrawer.classList.remove('hidden');
+        requestAnimationFrame(() => {
+          drawerBackdrop.classList.remove('opacity-0');
+          drawerSheet.classList.remove('translate-y-full');
+        });
+      }
+
+      function closeDrawer() {
+        drawerBackdrop.classList.add('opacity-0');
+        drawerSheet.classList.add('translate-y-full');
+        resetClearConfirm();
+        setTimeout(() => {
+          listDrawer.classList.add('hidden');
+        }, 280);
+      }
+
+      openListHeaderBtn.addEventListener('click', openDrawer);
+      closeDrawerBtn.addEventListener('click', closeDrawer);
+      drawerBackdrop.addEventListener('click', closeDrawer);
+
+      function setTab(tab) {
+        activeTab = tab;
+        resetClearConfirm();
+        if (tab === 'deck') {
+          tabDeckBtn.className = 'px-3.5 py-1.5 text-xs font-semibold rounded-md bg-[#FFFDF7] text-[#2B2825] shadow-sm transition-all';
+          tabArchiveBtn.className = 'px-3.5 py-1.5 text-xs font-medium rounded-md text-[#7A736A] hover:text-[#2B2825] transition-all';
+          drawerAddForm.classList.remove('hidden');
+        } else {
+          tabArchiveBtn.className = 'px-3.5 py-1.5 text-xs font-semibold rounded-md bg-[#FFFDF7] text-[#2B2825] shadow-sm transition-all';
+          tabDeckBtn.className = 'px-3.5 py-1.5 text-xs font-medium rounded-md text-[#7A736A] hover:text-[#2B2825] transition-all';
+          drawerAddForm.classList.add('hidden');
+        }
+        renderDrawerList();
+      }
+
+      tabDeckBtn.addEventListener('click', () => setTab('deck'));
+      tabArchiveBtn.addEventListener('click', () => setTab('archived'));
+
+      drawerPosToggle.addEventListener('click', () => {
+        addToTop = !addToTop;
+        syncPositionToggles();
+      });
+
+      drawerAddForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (drawerAddInput.value.trim()) {
+          addCard(drawerAddInput.value);
+          drawerAddInput.value = '';
+        }
+      });
+
+      function resetClearConfirm() {
+        clearConfirmPending = false;
+        clearTimeout(clearConfirmTimer);
+        clearArchiveBtn.textContent = 'Clear archive';
+      }
+
+      clearArchiveBtn.addEventListener('click', () => {
+        if (!clearConfirmPending) {
+          clearConfirmPending = true;
+          clearArchiveBtn.textContent = 'Tap again to clear';
+          clearConfirmTimer = setTimeout(resetClearConfirm, 3000);
+          return;
+        }
+        state.archived = [];
+        lastArchived = null;
+        saveState();
+        resetClearConfirm();
+        updateCounters();
+        renderDrawerList();
+      });
+
+      function renderDrawerList() {
+        updateCounters();
+        drawerScrollArea.innerHTML = '';
+
+        if (activeTab === 'deck') {
+          archiveFooter.classList.add('hidden');
+
+          if (state.deck.length === 0) {
+            drawerScrollArea.innerHTML = `
+              <div class="py-12 text-center text-sm text-[#8A8276]">
+                No cards in your deck. Add one above!
+              </div>
+            `;
+            return;
+          }
+
+          state.deck.forEach((card, index) => {
+            const row = document.createElement('div');
+            row.className = 'deck-row bg-[#FFFDF7] border border-[#E3DDD2] rounded-lg px-3 py-2.5 flex items-center gap-2.5 shadow-sm';
+            row.dataset.id = card.id;
+
+            // Burger slider drag handle (3 stacked horizontal lines)
+            const handle = document.createElement('button');
+            handle.type = 'button';
+            handle.className = 'drag-handle p-1.5 -ml-1 text-[#9C9488] hover:text-[#2B2825] flex-shrink-0';
+            handle.setAttribute('aria-label', 'Drag to reorder');
+            handle.innerHTML = `
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
+            `;
+            attachRowDragHandler(handle, row);
+
+            // Title container (inline editable)
+            const contentWrap = document.createElement('div');
+            contentWrap.className = 'flex-1 min-w-0';
+
+            if (index === 0) {
+              const badge = document.createElement('span');
+              badge.className = 'inline-block text-[10px] font-semibold uppercase tracking-wider text-[#2E5E4E] bg-[#2E5E4E]/10 px-1.5 py-0.5 rounded mb-1';
+              badge.textContent = 'Top of deck';
+              contentWrap.appendChild(badge);
+            }
+
+            const titleInput = document.createElement('input');
+            titleInput.type = 'text';
+            titleInput.value = card.title;
+            titleInput.maxLength = 140;
+            titleInput.className = 'w-full bg-transparent text-sm font-medium text-[#2B2825] focus:outline-none focus:bg-[#F5F1E8] rounded px-1 -mx-1 py-0.5 select-text';
+            titleInput.addEventListener('blur', () => {
+              const updated = titleInput.value.trim();
+              if (updated && updated !== card.title) {
+                card.title = updated;
+                saveState();
+                renderDeck();
+              } else {
+                titleInput.value = card.title;
+              }
+            });
+            titleInput.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter') {
+                titleInput.blur();
+              }
+            });
+
+            contentWrap.appendChild(titleInput);
+
+            // Subtle delete button
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'p-1.5 text-[#A8A095] hover:text-[#A34840] rounded transition-colors flex-shrink-0';
+            delBtn.setAttribute('aria-label', 'Delete card');
+            delBtn.innerHTML = `
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            `;
+            delBtn.addEventListener('click', () => {
+              state.deck = state.deck.filter(c => c.id !== card.id);
+              saveState();
+              renderDeck();
+              renderDrawerList();
+            });
+
+            row.appendChild(handle);
+            row.appendChild(contentWrap);
+            row.appendChild(delBtn);
+            drawerScrollArea.appendChild(row);
+          });
+        } else {
+          // ARCHIVED TAB
+          if (state.archived.length === 0) {
+            archiveFooter.classList.add('hidden');
+            drawerScrollArea.innerHTML = `
+              <div class="py-12 text-center text-sm text-[#8A8276]">
+                No archived cards yet.
+              </div>
+            `;
+            return;
+          }
+
+          archiveFooter.classList.remove('hidden');
+
+          state.archived.forEach((card) => {
+            const row = document.createElement('div');
+            row.className = 'bg-[#FFFDF7]/75 border border-[#E3DDD2] rounded-lg px-3.5 py-2.5 flex items-center gap-3';
+
+            const titleEl = document.createElement('p');
+            titleEl.className = 'flex-1 text-sm text-[#7A736A] line-through break-words';
+            titleEl.textContent = card.title;
+
+            const restoreBtn = document.createElement('button');
+            restoreBtn.type = 'button';
+            restoreBtn.className = 'text-xs font-semibold text-[#2E5E4E] bg-[#2E5E4E]/10 hover:bg-[#2E5E4E]/20 px-2.5 py-1 rounded-md transition-colors flex-shrink-0';
+            restoreBtn.textContent = 'Restore';
+            restoreBtn.addEventListener('click', () => {
+              state.archived = state.archived.filter(c => c.id !== card.id);
+              delete card.completedAt;
+              state.deck.unshift(card);
+              saveState();
+              renderDeck();
+              renderDrawerList();
+              showToast('Card restored to top', false);
+            });
+
+            row.appendChild(titleEl);
+            row.appendChild(restoreBtn);
+            drawerScrollArea.appendChild(row);
+          });
+        }
+      }
+
+      // ==========================================
+      // 7. POINTER DRAG-AND-DROP REORDERING (MOBILE & DESKTOP)
+      // ==========================================
+      function attachRowDragHandler(handleEl, rowEl) {
+        handleEl.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          const pointerId = e.pointerId;
+          handleEl.setPointerCapture(pointerId);
+
+          const rect = rowEl.getBoundingClientRect();
+          const offsetY = e.clientY - rect.top;
+
+          // Create floating ghost clone
+          const ghost = rowEl.cloneNode(true);
+          ghost.className = 'drag-ghost px-3 py-2.5 flex items-center gap-2.5';
+          ghost.style.width = rect.width + 'px';
+          ghost.style.left = rect.left + 'px';
+          ghost.style.top = rect.top + 'px';
+          document.body.appendChild(ghost);
+
+          rowEl.classList.add('row-dragging');
+          if (navigator.vibrate) {
+            try { navigator.vibrate(10); } catch (_) {}
+          }
+
+          function onPointerMove(moveEvent) {
+            if (moveEvent.pointerId !== pointerId) return;
+            const ghostTop = moveEvent.clientY - offsetY;
+            ghost.style.top = ghostTop + 'px';
+
+            // Auto-scroll drawer if dragging near top or bottom edges
+            const scrollRect = drawerScrollArea.getBoundingClientRect();
+            if (moveEvent.clientY < scrollRect.top + 40) {
+              drawerScrollArea.scrollTop -= 8;
+            } else if (moveEvent.clientY > scrollRect.bottom - 40) {
+              drawerScrollArea.scrollTop += 8;
+            }
+
+            // Reorder DOM nodes based on pointer midpoint
+            const siblings = Array.from(drawerScrollArea.querySelectorAll('.deck-row'));
+            for (const sibling of siblings) {
+              if (sibling === rowEl) continue;
+              const sibRect = sibling.getBoundingClientRect();
+              const sibMid = sibRect.top + sibRect.height / 2;
+              if (moveEvent.clientY < sibMid && rowEl.compareDocumentPosition(sibling) & Node.DOCUMENT_POSITION_PRECEDING) {
+                drawerScrollArea.insertBefore(rowEl, sibling);
+                break;
+              } else if (moveEvent.clientY > sibMid && rowEl.compareDocumentPosition(sibling) & Node.DOCUMENT_POSITION_FOLLOWING) {
+                drawerScrollArea.insertBefore(rowEl, sibling.nextSibling);
+                break;
+              }
+            }
+          }
+
+          function onPointerUp(upEvent) {
+            if (upEvent.pointerId !== pointerId) return;
+            try { handleEl.releasePointerCapture(pointerId); } catch (_) {}
+            handleEl.removeEventListener('pointermove', onPointerMove);
+            handleEl.removeEventListener('pointerup', onPointerUp);
+            handleEl.removeEventListener('pointercancel', onPointerUp);
+
+            ghost.remove();
+            rowEl.classList.remove('row-dragging');
+
+            // Sync state.deck to new DOM order
+            const newOrderIds = Array.from(drawerScrollArea.querySelectorAll('.deck-row')).map(el => el.dataset.id);
+            const map = new Map(state.deck.map(c => [c.id, c]));
+            state.deck = newOrderIds.map(id => map.get(id)).filter(Boolean);
+
+            saveState();
+            renderDeck();
+            renderDrawerList();
+          }
+
+          handleEl.addEventListener('pointermove', onPointerMove);
+          handleEl.addEventListener('pointerup', onPointerUp);
+          handleEl.addEventListener('pointercancel', onPointerUp);
+        });
+      }
+
+      // ==========================================
+      // 8. INITIALIZE
+      // ==========================================
+      loadState();
+      renderDeck();
+    })();
+  </script>
+</body>
+</html>
