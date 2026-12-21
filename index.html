@@ -42,6 +42,7 @@
       height: 100%;
       width: 100%;
       overflow: hidden;
+      overscroll-behavior: none;
       background-color: var(--bg);
       background-image:
         radial-gradient(rgba(35, 32, 28, 0.045) 1px, transparent 0);
@@ -462,6 +463,7 @@
 
     .drawer-body {
       overflow-y: auto;
+      overscroll-behavior: contain;
       padding: 14px 18px 22px;
       flex: 1;
       -webkit-overflow-scrolling: touch;
@@ -511,6 +513,7 @@
 
     /* Reorderable list */
     .card-list {
+      position: relative;
       list-style: none;
       margin: 0;
       padding: 0;
@@ -521,13 +524,23 @@
 
     .list-item {
       display: flex;
-      align-items: center;
-      gap: 6px;
+      align-items: stretch;
+      gap: 4px;
       background: #FAF7F0;
       border: 1px solid rgba(35, 32, 28, 0.09);
       border-radius: 12px;
-      padding: 6px 10px 6px 6px;
-      transition: box-shadow 0.15s ease, background 0.15s ease, transform 0.15s ease;
+      padding: 0 8px 0 0;
+      min-height: 52px;
+      transition: box-shadow 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .card-list.is-reordering .list-item:not(.dragging-row) {
+      transition: transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1), background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .card-list.is-reordering .item-input,
+    .card-list.is-reordering .delete-btn {
+      pointer-events: none;
     }
 
     .list-item.is-top {
@@ -536,39 +549,44 @@
     }
 
     .list-item.dragging-row {
-      opacity: 0.96;
+      opacity: 0.98;
       background: #FFFFFF;
       border-color: var(--coral);
-      box-shadow: 0 10px 24px rgba(35, 32, 28, 0.18);
-      transform: scale(1.02);
+      box-shadow: 0 12px 28px rgba(35, 32, 28, 0.22), 0 2px 6px rgba(35, 32, 28, 0.1);
       position: relative;
-      z-index: 20;
+      z-index: 30;
+      transition: none !important;
+      will-change: transform;
     }
 
     .burger-handle {
       touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
       cursor: grab;
-      min-width: 40px;
-      min-height: 40px;
+      width: 50px;
+      min-height: 50px;
       color: var(--ink-muted);
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 4px;
+      gap: 4.5px;
       flex-shrink: 0;
-      border-radius: 8px;
+      border-radius: 11px 0 0 11px;
     }
 
-    .burger-handle:active {
+    .burger-handle:active,
+    .list-item.dragging-row .burger-handle {
       cursor: grabbing;
-      color: var(--ink);
-      background: rgba(35, 32, 28, 0.06);
+      color: var(--coral);
+      background: rgba(223, 109, 81, 0.09);
     }
 
     .burger-bar {
-      width: 18px;
-      height: 2px;
+      width: 19px;
+      height: 2.2px;
       border-radius: 2px;
       background: currentColor;
       display: block;
@@ -582,7 +600,7 @@
       font-size: 0.96rem;
       color: var(--ink);
       font-family: inherit;
-      padding: 8px 4px;
+      padding: 13px 4px;
       outline: none;
       min-width: 0;
       user-select: text;
@@ -600,8 +618,9 @@
       background: transparent;
       color: var(--ink-muted);
       font-size: 1.2rem;
-      width: 34px;
-      height: 34px;
+      width: 36px;
+      height: 36px;
+      align-self: center;
       border-radius: 8px;
       cursor: pointer;
       flex-shrink: 0;
@@ -821,6 +840,8 @@
       let lastArchived = null;
       let toastTimer = null;
       let archiveExpanded = false;
+      let activeRowDrag = null;
+      let lastTouchEndTime = 0;
 
       const deckContainer = document.getElementById('deckContainer');
       const deckCountLabel = document.getElementById('deckCountLabel');
@@ -1050,6 +1071,7 @@
       }
 
       function closeDrawer() {
+        if (activeRowDrag) activeRowDrag.finish();
         deckDrawer.classList.remove('open');
         if (!addSheet.classList.contains('open')) {
           backdrop.classList.remove('open');
@@ -1179,77 +1201,217 @@
         }
       }
 
-      /* Window-tracked burger handle drag-to-reorder (prevents pointer capture loss on DOM move) */
+      /* Zero-DOM-detachment touch & mouse drag-to-reorder (1:1 finger tracking + smooth sibling glide) */
       function attachRowDrag(handle, row) {
-        handle.addEventListener('pointerdown', (e) => {
-          if (e.button !== 0 && e.pointerType === 'mouse') return;
-          e.preventDefault();
-          e.stopPropagation();
+        function beginDrag(startClientY, mode, touchId) {
+          if (activeRowDrag) return;
 
-          if (document.activeElement && document.activeElement.blur) {
+          if (document.activeElement && typeof document.activeElement.blur === 'function') {
             document.activeElement.blur();
           }
 
-          const drawerBody = deckDrawer.querySelector('.drawer-body');
-          const prevOverflow = drawerBody.style.overflowY;
-          drawerBody.style.overflowY = 'hidden';
+          if (!row.isConnected) return;
 
+          const items = Array.from(cardList.querySelectorAll('.list-item'));
+          const startIndex = items.indexOf(row);
+          if (startIndex === -1 || items.length < 2) return;
+
+          const drawerBody = deckDrawer.querySelector('.drawer-body');
+          const tops = items.map((el) => el.offsetTop);
+          const heights = items.map((el) => el.offsetHeight);
+          const gap = Math.max(0, tops[1] - (tops[0] + heights[0]));
+
+          const otherHeights = [];
+          for (let i = 0; i < items.length; i++) {
+            if (i !== startIndex) otherHeights.push(heights[i]);
+          }
+
+          const slotTops = [];
+          const slotCenters = [];
+          let slotCursor = tops[0];
+          for (let t = 0; t < items.length; t++) {
+            slotTops.push(slotCursor);
+            slotCenters.push(slotCursor + heights[startIndex] / 2);
+            if (t < otherHeights.length) {
+              slotCursor += otherHeights[t] + gap;
+            }
+          }
+
+          const minTop = slotTops[0] - 18;
+          const maxTop = slotTops[slotTops.length - 1] + 18;
+          const startPointerYInList = startClientY - cardList.getBoundingClientRect().top;
+
+          let lastClientY = startClientY;
+          let targetIndex = startIndex;
+          let rafId = null;
+          let finished = false;
+
+          cardList.classList.add('is-reordering');
           row.classList.add('dragging-row');
+          row.style.transform = 'translate3d(0, 0, 0) scale(1.02)';
           haptic(10);
 
-          const preventTouchScroll = (te) => {
-            te.preventDefault();
-          };
+          const updatePosition = () => {
+            const listTop = cardList.getBoundingClientRect().top;
+            const pointerYInList = lastClientY - listTop;
+            const rawDeltaY = pointerYInList - startPointerYInList;
+            const desiredTop = Math.min(maxTop, Math.max(minTop, tops[startIndex] + rawDeltaY));
+            const clampedDeltaY = desiredTop - tops[startIndex];
 
-          const onMove = (moveEvent) => {
-            moveEvent.preventDefault();
-            const y = moveEvent.clientY;
-            const siblings = Array.from(cardList.querySelectorAll('.list-item:not(.dragging-row)'));
-            let target = null;
+            row.style.transform = `translate3d(0, ${clampedDeltaY}px, 0) scale(1.02)`;
 
-            for (const sib of siblings) {
-              const rect = sib.getBoundingClientRect();
-              const mid = rect.top + rect.height / 2;
-              if (y < mid) {
-                target = sib;
-                break;
+            const draggedCenter = desiredTop + heights[startIndex] / 2;
+            let bestIdx = 0;
+            let bestDist = Infinity;
+            for (let t = 0; t < slotCenters.length; t++) {
+              const dist = Math.abs(draggedCenter - slotCenters[t]);
+              if (dist < bestDist) {
+                bestDist = dist;
+                bestIdx = t;
               }
             }
 
-            if (target) {
-              if (row.nextElementSibling !== target) {
-                cardList.insertBefore(row, target);
-                haptic(6);
+            if (bestIdx !== targetIndex) {
+              targetIndex = bestIdx;
+              haptic(8);
+
+              const order = [];
+              for (let i = 0; i < items.length; i++) {
+                if (i !== startIndex) order.push(i);
               }
+              order.splice(targetIndex, 0, startIndex);
+
+              let yCursor = tops[0];
+              for (let pos = 0; pos < order.length; pos++) {
+                const origIdx = order[pos];
+                items[origIdx].classList.toggle('is-top', pos === 0);
+                if (origIdx !== startIndex) {
+                  const shift = yCursor - tops[origIdx];
+                  items[origIdx].style.transform = shift === 0 ? '' : `translate3d(0, ${shift}px, 0)`;
+                }
+                yCursor += heights[origIdx] + gap;
+              }
+            }
+          };
+
+          const autoScrollStep = () => {
+            if (finished) return;
+            const bodyRect = drawerBody.getBoundingClientRect();
+            const edge = 56;
+            let scrollDelta = 0;
+
+            if (lastClientY < bodyRect.top + edge && drawerBody.scrollTop > 0) {
+              const intensity = Math.min(1, (bodyRect.top + edge - lastClientY) / edge);
+              scrollDelta = -Math.ceil(3 + intensity * 9);
+            } else if (
+              lastClientY > bodyRect.bottom - edge &&
+              drawerBody.scrollTop < drawerBody.scrollHeight - drawerBody.clientHeight
+            ) {
+              const intensity = Math.min(1, (lastClientY - (bodyRect.bottom - edge)) / edge);
+              scrollDelta = Math.ceil(3 + intensity * 9);
+            }
+
+            if (scrollDelta !== 0) {
+              drawerBody.scrollTop += scrollDelta;
+              updatePosition();
+            }
+
+            rafId = requestAnimationFrame(autoScrollStep);
+          };
+
+          const findTrackedTouch = (touchList) => {
+            for (let i = 0; i < touchList.length; i++) {
+              if (touchList[i].identifier === touchId) return touchList[i];
+            }
+            return null;
+          };
+
+          const onTouchMove = (e) => {
+            const touch = findTrackedTouch(e.touches) || findTrackedTouch(e.changedTouches);
+            if (!touch) return;
+            if (e.cancelable) e.preventDefault();
+            lastClientY = touch.clientY;
+            updatePosition();
+          };
+
+          const onTouchEnd = (e) => {
+            if (!findTrackedTouch(e.changedTouches)) return;
+            if (e.cancelable) e.preventDefault();
+            finishDrag();
+          };
+
+          const onMouseMove = (e) => {
+            e.preventDefault();
+            lastClientY = e.clientY;
+            updatePosition();
+          };
+
+          const onMouseUp = () => {
+            finishDrag();
+          };
+
+          const finishDrag = () => {
+            if (finished) return;
+            finished = true;
+            activeRowDrag = null;
+            if (mode === 'touch') lastTouchEndTime = Date.now();
+            if (rafId !== null) cancelAnimationFrame(rafId);
+
+            if (mode === 'touch') {
+              window.removeEventListener('touchmove', onTouchMove, { passive: false });
+              window.removeEventListener('touchend', onTouchEnd, { passive: false });
+              window.removeEventListener('touchcancel', onTouchEnd, { passive: false });
             } else {
-              if (cardList.lastElementChild !== row) {
-                cardList.appendChild(row);
-                haptic(6);
+              window.removeEventListener('mousemove', onMouseMove);
+              window.removeEventListener('mouseup', onMouseUp);
+            }
+
+            const prevScroll = drawerBody.scrollTop;
+            cardList.classList.remove('is-reordering');
+            items.forEach((el) => {
+              el.classList.remove('dragging-row');
+              el.style.transform = '';
+            });
+
+            if (targetIndex !== startIndex) {
+              const [moved] = state.active.splice(startIndex, 1);
+              if (moved) {
+                state.active.splice(targetIndex, 0, moved);
+                saveState();
+                renderDeck();
               }
             }
-          };
-
-          const cleanup = () => {
-            row.classList.remove('dragging-row');
-            drawerBody.style.overflowY = prevOverflow;
-            window.removeEventListener('pointermove', onMove);
-            window.removeEventListener('pointerup', cleanup);
-            window.removeEventListener('pointercancel', cleanup);
-            window.removeEventListener('touchmove', preventTouchScroll, { passive: false });
-
-            // Sync DOM order back to state.active
-            const newOrderIds = Array.from(cardList.querySelectorAll('.list-item')).map((el) => el.dataset.id);
-            const map = new Map(state.active.map((c) => [c.id, c]));
-            state.active = newOrderIds.map((id) => map.get(id)).filter(Boolean);
-            saveState();
-            renderDeck();
             renderDrawerList();
+            drawerBody.scrollTop = prevScroll;
           };
 
-          window.addEventListener('pointermove', onMove, { passive: false });
-          window.addEventListener('pointerup', cleanup);
-          window.addEventListener('pointercancel', cleanup);
-          window.addEventListener('touchmove', preventTouchScroll, { passive: false });
+          activeRowDrag = { finish: finishDrag };
+
+          if (mode === 'touch') {
+            window.addEventListener('touchmove', onTouchMove, { passive: false });
+            window.addEventListener('touchend', onTouchEnd, { passive: false });
+            window.addEventListener('touchcancel', onTouchEnd, { passive: false });
+          } else {
+            window.addEventListener('mousemove', onMouseMove);
+            window.addEventListener('mouseup', onMouseUp);
+          }
+
+          rafId = requestAnimationFrame(autoScrollStep);
+        }
+
+        handle.addEventListener('touchstart', (e) => {
+          if (e.touches.length !== 1) return;
+          if (e.cancelable) e.preventDefault();
+          e.stopPropagation();
+          const touch = e.changedTouches[0];
+          beginDrag(touch.clientY, 'touch', touch.identifier);
+        }, { passive: false });
+
+        handle.addEventListener('mousedown', (e) => {
+          if (e.button !== 0 || Date.now() - lastTouchEndTime < 400) return;
+          e.preventDefault();
+          e.stopPropagation();
+          beginDrag(e.clientY, 'mouse', null);
         });
       }
 
@@ -1311,7 +1473,9 @@
       /* Register Service Worker for offline support on GitHub Pages */
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+          navigator.serviceWorker.register('./sw.js', { scope: './' })
+            .then((reg) => { reg.update().catch(() => {}); })
+            .catch(() => {});
         });
       }
     })();
