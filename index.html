@@ -851,6 +851,7 @@
       let archiveExpanded = false;
       let activeRowDrag = null;
       let lastTouchEndTime = 0;
+      let overlayOpenedAt = 0;
 
       const deckContainer = document.getElementById('deckContainer');
       const deckCountLabel = document.getElementById('deckCountLabel');
@@ -1019,6 +1020,7 @@
         let startY = 0;
         let currentX = 0;
         let currentY = 0;
+        let maxMove = 0;
         let isDragging = false;
         let isDismissing = false;
         let thresholdReached = false;
@@ -1033,6 +1035,7 @@
           startY = e.clientY;
           currentX = 0;
           currentY = 0;
+          maxMove = 0;
           startTime = Date.now();
           card.classList.add('dragging');
           card.setPointerCapture(e.pointerId);
@@ -1041,9 +1044,11 @@
         card.addEventListener('pointermove', (e) => {
           if (!isDragging || isDismissing) return;
           const rawX = e.clientX - startX;
+          const rawY = e.clientY - startY;
+          maxMove = Math.max(maxMove, Math.hypot(rawX, rawY));
           // Gentle resistance when swiping left on the sole remaining card
           currentX = (rawX < 0 && !canDefer) ? rawX * 0.28 : rawX;
-          currentY = (e.clientY - startY) * 0.25;
+          currentY = rawY * 0.25;
 
           const rotate = currentX * 0.055;
           card.style.transform = `translate3d(${currentX}px, ${currentY}px, 0) rotate(${rotate}deg)`;
@@ -1080,10 +1085,9 @@
           try { card.releasePointerCapture(e.pointerId); } catch (err) {}
 
           const elapsed = Date.now() - startTime;
-          const totalMove = Math.hypot(currentX, currentY);
 
           // Tap opens deck drawer
-          if (totalMove < 10 && elapsed < 350) {
+          if (e.type === 'pointerup' && maxMove < 18 && elapsed < 500) {
             card.style.transform = '';
             doneStamp.style.opacity = '0';
             laterStamp.style.opacity = '0';
@@ -1182,6 +1186,7 @@
       function openDrawer() {
         closeAddSheet();
         renderDrawerList();
+        overlayOpenedAt = Date.now();
         backdrop.classList.add('open');
         deckDrawer.classList.add('open');
       }
@@ -1197,6 +1202,7 @@
       function openAddSheet() {
         closeDrawer();
         newCardInput.value = '';
+        overlayOpenedAt = Date.now();
         backdrop.classList.add('open');
         addSheet.classList.add('open');
         setTimeout(() => newCardInput.focus(), 80);
@@ -1536,7 +1542,11 @@
       openDeckBtn.addEventListener('click', openDrawer);
       closeDrawerBtn.addEventListener('click', closeDrawer);
       openAddBtn.addEventListener('click', openAddSheet);
+      deckContainer.addEventListener('click', (e) => {
+        if (e.target === deckContainer) openDrawer();
+      });
       backdrop.addEventListener('click', () => {
+        if (Date.now() - overlayOpenedAt < 320) return;
         closeDrawer();
         closeAddSheet();
       });
