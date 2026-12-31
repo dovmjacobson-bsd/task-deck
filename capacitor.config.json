@@ -1,0 +1,8 @@
+{
+  "appId": "com.dovmjacobson.taskdeck",
+  "appName": "Index",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#E8E3DA"
+  }
+}

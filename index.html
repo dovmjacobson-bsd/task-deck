@@ -23,6 +23,7 @@
       --ink: #23201C;
       --ink-muted: #787166;
       --stamp: #2D6A4F;
+      --later: #B8652B;
       --danger: #B84A39;
       --shadow-card: 0 14px 32px rgba(35, 32, 28, 0.13), 0 3px 8px rgba(35, 32, 28, 0.08);
       --shadow-back: 0 6px 16px rgba(35, 32, 28, 0.07);
@@ -253,8 +254,9 @@
       opacity: 0;
     }
 
-    /* Rubber DONE Stamp */
-    .done-stamp {
+    /* Rubber DONE & LATER Stamps */
+    .done-stamp,
+    .later-stamp {
       position: absolute;
       top: 50%;
       left: 50%;
@@ -271,6 +273,13 @@
       pointer-events: none;
       z-index: 20;
       box-shadow: inset 0 0 0 2px rgba(45, 106, 79, 0.25);
+    }
+
+    .later-stamp {
+      transform: translate(-50%, -50%) rotate(12deg) scale(0.85);
+      border-color: var(--later);
+      color: var(--later);
+      box-shadow: inset 0 0 0 2px rgba(184, 101, 43, 0.25);
     }
 
     /* Empty Deck State */
@@ -760,7 +769,7 @@
 
     <main class="stage">
       <div class="deck-container" id="deckContainer"></div>
-      <div class="hint-bar" id="hintBar">Swipe card to archive · Tap deck to edit</div>
+      <div class="hint-bar" id="hintBar">Swipe right: done · left: later · Tap to edit</div>
     </main>
 
     <footer class="bottom-bar">
@@ -773,7 +782,7 @@
 
   <!-- Undo Toast -->
   <div class="toast" id="undoToast" role="status" aria-live="polite">
-    <span>Card archived</span>
+    <span id="toastMessage">Card archived</span>
     <button class="toast-undo" id="undoBtn">Undo</button>
   </div>
 
@@ -837,7 +846,7 @@
       const STORAGE_KEY = 'index_cards_pwa_v1';
 
       let state = loadState();
-      let lastArchived = null;
+      let lastAction = null;
       let toastTimer = null;
       let archiveExpanded = false;
       let activeRowDrag = null;
@@ -866,6 +875,7 @@
       const addToTopBtn = document.getElementById('addToTopBtn');
       const addToBottomBtn = document.getElementById('addToBottomBtn');
       const undoToast = document.getElementById('undoToast');
+      const toastMessage = document.getElementById('toastMessage');
       const undoBtn = document.getElementById('undoBtn');
 
       function uid() {
@@ -885,7 +895,7 @@
         } catch (e) {}
         return {
           active: [
-            { id: uid(), title: 'Swipe this card left or right when done' },
+            { id: uid(), title: 'Swipe right when done, or left to save for later' },
             { id: uid(), title: 'Tap the deck to reorder or edit cards' },
             { id: uid(), title: 'Add your first real task with + New Card' }
           ],
@@ -899,9 +909,48 @@
         } catch (e) {}
       }
 
-      function haptic(ms) {
+      const capPlugins = window.Capacitor && window.Capacitor.Plugins ? window.Capacitor.Plugins : null;
+      const isNativeApp = Boolean(
+        window.Capacitor &&
+        typeof window.Capacitor.isNativePlatform === 'function' &&
+        window.Capacitor.isNativePlatform()
+      );
+
+      function haptic(kind) {
+        const Haptics = capPlugins && capPlugins.Haptics;
+        if (Haptics) {
+          try {
+            if (kind === 'done') {
+              Haptics.notification({ type: 'SUCCESS' }).catch(() => {});
+              return;
+            }
+            if (kind === 'later') {
+              Haptics.impact({ style: 'MEDIUM' }).catch(() => {});
+              return;
+            }
+            if (kind === 'threshold' || kind === 'tick') {
+              Haptics.selectionStart()
+                .then(() => Haptics.selectionChanged())
+                .then(() => Haptics.selectionEnd())
+                .catch(() => {});
+              return;
+            }
+            Haptics.impact({ style: 'LIGHT' }).catch(() => {});
+            return;
+          } catch (e) {}
+        }
+
         if (navigator.vibrate) {
-          try { navigator.vibrate(ms); } catch (e) {}
+          const patterns = {
+            done: [12, 28, 18],
+            later: 14,
+            threshold: 7,
+            tick: 8,
+            grab: 10,
+            tap: 8
+          };
+          const pattern = typeof kind === 'number' ? kind : (patterns[kind] || 10);
+          try { navigator.vibrate(pattern); } catch (e) {}
         }
       }
 
@@ -924,7 +973,9 @@
           return;
         }
 
-        hintBar.textContent = 'Swipe card to archive · Tap deck to edit';
+        hintBar.textContent = count > 1
+          ? 'Swipe right: done · left: later · Tap to edit'
+          : 'Swipe right when done · Tap deck to edit';
 
         // Render up to 4 cards (top + 3 peeking) from bottom to top
         const visibleCount = Math.min(count, 4);
@@ -946,28 +997,38 @@
           card.appendChild(title);
 
           if (i === 0) {
-            const stamp = document.createElement('div');
-            stamp.className = 'done-stamp';
-            stamp.textContent = 'DONE';
-            card.appendChild(stamp);
-            attachSwipeHandlers(card, stamp);
+            const doneStamp = document.createElement('div');
+            doneStamp.className = 'done-stamp';
+            doneStamp.textContent = 'DONE';
+            card.appendChild(doneStamp);
+
+            const laterStamp = document.createElement('div');
+            laterStamp.className = 'later-stamp';
+            laterStamp.textContent = 'LATER';
+            card.appendChild(laterStamp);
+
+            attachSwipeHandlers(card, doneStamp, laterStamp, count > 1);
           }
 
           deckContainer.appendChild(card);
         }
       }
 
-      function attachSwipeHandlers(card, stamp) {
+      function attachSwipeHandlers(card, doneStamp, laterStamp, canDefer) {
         let startX = 0;
         let startY = 0;
         let currentX = 0;
         let currentY = 0;
         let isDragging = false;
+        let isDismissing = false;
+        let thresholdReached = false;
         let startTime = 0;
 
         card.addEventListener('pointerdown', (e) => {
+          if (isDismissing) return;
           if (e.button !== 0 && e.pointerType === 'mouse') return;
           isDragging = true;
+          thresholdReached = false;
           startX = e.clientX;
           startY = e.clientY;
           currentX = 0;
@@ -978,16 +1039,38 @@
         });
 
         card.addEventListener('pointermove', (e) => {
-          if (!isDragging) return;
-          currentX = e.clientX - startX;
+          if (!isDragging || isDismissing) return;
+          const rawX = e.clientX - startX;
+          // Gentle resistance when swiping left on the sole remaining card
+          currentX = (rawX < 0 && !canDefer) ? rawX * 0.28 : rawX;
           currentY = (e.clientY - startY) * 0.25;
 
           const rotate = currentX * 0.055;
           card.style.transform = `translate3d(${currentX}px, ${currentY}px, 0) rotate(${rotate}deg)`;
 
-          const progress = Math.min(1, Math.max(0, (Math.abs(currentX) - 35) / 85));
-          stamp.style.opacity = progress.toFixed(2);
-          stamp.style.transform = `translate(-50%, -50%) rotate(${currentX >= 0 ? -12 : 12}deg) scale(${0.82 + progress * 0.22})`;
+          // Subtle tactile detent tick when crossing the swipe commit threshold
+          const overThreshold = currentX > 95 || (currentX < -95 && canDefer);
+          if (overThreshold && !thresholdReached) {
+            thresholdReached = true;
+            haptic('threshold');
+          } else if (!overThreshold && thresholdReached) {
+            thresholdReached = false;
+          }
+
+          if (currentX > 0) {
+            const progress = Math.min(1, Math.max(0, (currentX - 35) / 85));
+            doneStamp.style.opacity = progress.toFixed(2);
+            doneStamp.style.transform = `translate(-50%, -50%) rotate(-12deg) scale(${0.82 + progress * 0.22})`;
+            laterStamp.style.opacity = '0';
+          } else if (currentX < 0 && canDefer) {
+            const progress = Math.min(1, Math.max(0, (Math.abs(currentX) - 35) / 85));
+            laterStamp.style.opacity = progress.toFixed(2);
+            laterStamp.style.transform = `translate(-50%, -50%) rotate(12deg) scale(${0.82 + progress * 0.22})`;
+            doneStamp.style.opacity = '0';
+          } else {
+            doneStamp.style.opacity = '0';
+            laterStamp.style.opacity = '0';
+          }
         });
 
         function finishDrag(e) {
@@ -1002,27 +1085,39 @@
           // Tap opens deck drawer
           if (totalMove < 10 && elapsed < 350) {
             card.style.transform = '';
-            stamp.style.opacity = '0';
+            doneStamp.style.opacity = '0';
+            laterStamp.style.opacity = '0';
             openDrawer();
             return;
           }
 
           const velocity = Math.abs(currentX) / Math.max(elapsed, 1);
-          const shouldArchive = Math.abs(currentX) > 95 || (Math.abs(currentX) > 45 && velocity > 0.45);
+          const passedThreshold = Math.abs(currentX) > 95 || (Math.abs(currentX) > 45 && velocity > 0.45);
 
-          if (shouldArchive) {
-            const dir = currentX >= 0 ? 1 : -1;
-            haptic(16);
+          if (passedThreshold && currentX > 0) {
+            isDismissing = true;
+            haptic('done');
             card.style.transition = 'transform 0.26s ease-out, opacity 0.22s ease-out';
-            card.style.transform = `translate3d(${dir * (window.innerWidth + 120)}px, ${currentY + 20}px, 0) rotate(${dir * 22}deg)`;
+            card.style.transform = `translate3d(${window.innerWidth + 120}px, ${currentY + 20}px, 0) rotate(22deg)`;
             card.style.opacity = '0';
 
             setTimeout(() => {
               archiveTopCard();
             }, 210);
+          } else if (passedThreshold && currentX < 0 && canDefer) {
+            isDismissing = true;
+            haptic('later');
+            card.style.transition = 'transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease-out';
+            card.style.transform = `translate3d(${-(window.innerWidth + 80)}px, ${currentY + 34}px, 0) rotate(-14deg) scale(0.92)`;
+            card.style.opacity = '0';
+
+            setTimeout(() => {
+              deferTopCard();
+            }, 210);
           } else {
             card.style.transform = '';
-            stamp.style.opacity = '0';
+            doneStamp.style.opacity = '0';
+            laterStamp.style.opacity = '0';
           }
         }
 
@@ -1034,27 +1129,48 @@
         if (state.active.length === 0) return;
         const removed = state.active.shift();
         state.archived.unshift({ ...removed, completedAt: Date.now() });
-        lastArchived = removed;
+        lastAction = { type: 'archive', card: removed };
         saveState();
         renderDeck();
-        showUndoToast();
+        showUndoToast('Card archived');
       }
 
-      function showUndoToast() {
+      function deferTopCard() {
+        if (state.active.length <= 1) return;
+        const moved = state.active.shift();
+        state.active.push(moved);
+        lastAction = { type: 'defer', card: moved };
+        saveState();
+        renderDeck();
+        showUndoToast('Moved to back');
+      }
+
+      function showUndoToast(message) {
         clearTimeout(toastTimer);
+        toastMessage.textContent = message;
         undoToast.classList.add('show');
         toastTimer = setTimeout(() => {
           undoToast.classList.remove('show');
-          lastArchived = null;
+          lastAction = null;
         }, 4000);
       }
 
       undoBtn.addEventListener('click', () => {
-        if (!lastArchived) return;
-        const idx = state.archived.findIndex((c) => c.id === lastArchived.id);
-        if (idx !== -1) state.archived.splice(idx, 1);
-        state.active.unshift(lastArchived);
-        lastArchived = null;
+        if (!lastAction) return;
+        haptic('tap');
+        const { type, card } = lastAction;
+        if (type === 'archive') {
+          const idx = state.archived.findIndex((c) => c.id === card.id);
+          if (idx !== -1) state.archived.splice(idx, 1);
+          state.active.unshift(card);
+        } else if (type === 'defer') {
+          const idx = state.active.findIndex((c) => c.id === card.id);
+          if (idx !== -1) {
+            const [restored] = state.active.splice(idx, 1);
+            state.active.unshift(restored);
+          }
+        }
+        lastAction = null;
         clearTimeout(toastTimer);
         undoToast.classList.remove('show');
         saveState();
@@ -1102,6 +1218,7 @@
         } else {
           state.active.push(card);
         }
+        haptic('tap');
         saveState();
         renderDeck();
         if (deckDrawer.classList.contains('open')) renderDrawerList();
@@ -1249,7 +1366,7 @@
           cardList.classList.add('is-reordering');
           row.classList.add('dragging-row');
           row.style.transform = 'translate3d(0, 0, 0) scale(1.02)';
-          haptic(10);
+          haptic('grab');
 
           const updatePosition = () => {
             const listTop = cardList.getBoundingClientRect().top;
@@ -1273,7 +1390,7 @@
 
             if (bestIdx !== targetIndex) {
               targetIndex = bestIdx;
-              haptic(8);
+              haptic('tick');
 
               const order = [];
               for (let i = 0; i < items.length; i++) {
@@ -1467,11 +1584,34 @@
         renderDrawerList();
       });
 
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if (addSheet.classList.contains('open')) {
+            closeAddSheet();
+          } else if (deckDrawer.classList.contains('open')) {
+            closeDrawer();
+          }
+        }
+      });
+
+      /* Native Android back button support inside Capacitor APK */
+      if (isNativeApp && capPlugins && capPlugins.App) {
+        capPlugins.App.addListener('backButton', () => {
+          if (addSheet.classList.contains('open')) {
+            closeAddSheet();
+          } else if (deckDrawer.classList.contains('open')) {
+            closeDrawer();
+          } else {
+            capPlugins.App.exitApp();
+          }
+        });
+      }
+
       /* Initial render */
       renderDeck();
 
-      /* Register Service Worker for offline support on GitHub Pages */
-      if ('serviceWorker' in navigator) {
+      /* Register Service Worker for offline support on GitHub Pages (skip in native APK) */
+      if (!isNativeApp && 'serviceWorker' in navigator) {
         window.addEventListener('load', () => {
           navigator.serviceWorker.register('./sw.js', { scope: './' })
             .then((reg) => { reg.update().catch(() => {}); })

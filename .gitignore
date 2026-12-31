@@ -1,0 +1,17 @@
+node_modules/
+www/
+.DS_Store
+
+# Android build artifacts
+android/.gradle/
+android/.idea/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+android/local.properties
+android/app/src/main/assets/public/
+*.apk
+*.aab
+*.keystore
+!android/app/debug.keystore
+*.jks
